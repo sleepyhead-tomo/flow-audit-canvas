@@ -2,6 +2,7 @@
 	"name": "flow-audit-canvas",
 	"version": "0.1.0",
 	"private": true,
+	"license": "MIT",
 	"type": "module",
 	"description": "Agent skill: audit a feature's user flow and deliver it as one pannable canvas.",
 	"scripts": {

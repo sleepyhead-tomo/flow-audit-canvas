@@ -66,3 +66,7 @@ tests/                validator tests
 ```
 
 A canvas contains whatever its screenshots show, so treat one made from real data as you would the data.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

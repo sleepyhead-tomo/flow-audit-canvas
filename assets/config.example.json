@@ -1,0 +1,29 @@
+{
+	"name": "my-app",
+	"projectRoot": "..",
+	"environments": [
+		{ "name": "local", "baseUrl": "http://localhost:3000", "start": "npm run dev", "mutations": "never" },
+		{ "name": "staging", "baseUrl": "https://staging.example.com", "mutations": "never" }
+	],
+	"viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 1.5 },
+	"settleMs": 1500,
+	"hideSelectors": [],
+	"readOnlyRequests": [],
+	"roles": {
+		"member": {
+			"auth": {
+				"type": "form",
+				"url": "/login",
+				"fields": [
+					{ "field": { "label": "Email" }, "value": "$FLOW_AUDIT_MEMBER_EMAIL" },
+					{ "field": { "label": "Password" }, "value": "$FLOW_AUDIT_MEMBER_PASSWORD" }
+				],
+				"submit": { "role": "button", "name": "Sign in" }
+			},
+			"check": { "url": "/", "notUrl": "/login" }
+		},
+		"visitor": { "auth": { "type": "none" } }
+	},
+	"vars": {},
+	"docs": []
+}

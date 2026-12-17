@@ -1,0 +1,31 @@
+{
+	"shots": [
+		{ "name": "01-login", "as": "visitor", "url": "/login" },
+		{ "name": "02-invoices", "as": "owner", "url": "/invoices" },
+		{ "name": "03-new", "as": "owner", "url": "/invoices/new" },
+		{ "name": "04-invoice", "as": "owner", "url": "/invoices/{invoice.draft}" },
+		{
+			"name": "e-login-wrong",
+			"as": "visitor",
+			"url": "/login?failed",
+			"clip": { "around": { "text": "Wrong email or password." }, "minWidth": 700, "minHeight": 200 }
+		},
+		{ "name": "e-invoices-empty", "as": "owner", "url": "/invoices?empty" },
+		{ "name": "e-invoice-missing", "as": "owner", "url": "/invoices/{invoice.missing}" },
+		{
+			"name": "e-send-fails",
+			"as": "owner",
+			"url": "/invoices/{invoice.draft}",
+			"mock": [{ "match": "**/api/invoices/*/send", "method": "POST", "status": 500, "json": { "ok": false } }],
+			"actions": [{ "click": { "role": "button", "name": "Send to client" } }],
+			"expect": { "text": "Sending failed. The invoice is still a draft." }
+		},
+		{
+			"name": "e-delete-confirm",
+			"as": "owner",
+			"url": "/invoices/{invoice.draft}",
+			"actions": [{ "click": { "role": "button", "name": "Delete", "exact": true } }],
+			"expect": { "role": "dialog" }
+		}
+	]
+}

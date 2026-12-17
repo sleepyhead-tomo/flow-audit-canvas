@@ -1,0 +1,75 @@
+{
+	"shots": {
+		"01-login": {
+			"ok": true,
+			"role": "visitor",
+			"simulated": false,
+			"url": "/login",
+			"finalUrl": "/login"
+		},
+		"02-invoices": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices",
+			"finalUrl": "/invoices"
+		},
+		"03-new": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices/new",
+			"finalUrl": "/invoices/new"
+		},
+		"04-invoice": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices/1",
+			"finalUrl": "/invoices/1"
+		},
+		"e-login-wrong": {
+			"ok": true,
+			"role": "visitor",
+			"simulated": false,
+			"url": "/login?failed",
+			"finalUrl": "/login?failed"
+		},
+		"e-invoices-empty": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices?empty",
+			"finalUrl": "/invoices?empty"
+		},
+		"e-invoice-missing": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices/999",
+			"finalUrl": "/invoices/999"
+		},
+		"e-send-fails": {
+			"ok": true,
+			"role": "owner",
+			"simulated": true,
+			"url": "/invoices/1",
+			"finalUrl": "/invoices/1"
+		},
+		"e-delete-confirm": {
+			"ok": true,
+			"role": "owner",
+			"simulated": false,
+			"url": "/invoices/1",
+			"finalUrl": "/invoices/1"
+		}
+	},
+	"environment": "local",
+	"baseUrl": "http://localhost:4173",
+	"capturedAt": "2026-12-17T10:24:14.235Z",
+	"viewport": {
+		"width": 1440,
+		"height": 900,
+		"deviceScaleFactor": 1
+	}
+}

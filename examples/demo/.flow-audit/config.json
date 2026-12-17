@@ -1,0 +1,26 @@
+{
+	"name": "tiny-invoices",
+	"projectRoot": "..",
+	"environments": [
+		{ "name": "local", "baseUrl": "http://localhost:4173", "start": "node examples/demo/app/server.mjs", "mutations": "never" }
+	],
+	"viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 1 },
+	"settleMs": 300,
+	"roles": {
+		"owner": {
+			"auth": {
+				"type": "form",
+				"url": "/login",
+				"fields": [
+					{ "field": { "label": "Email" }, "value": "$DEMO_EMAIL" },
+					{ "field": { "label": "Password" }, "value": "$DEMO_PASSWORD" }
+				],
+				"submit": { "role": "button", "name": "Sign in" }
+			},
+			"check": { "url": "/invoices", "notUrl": "/login" }
+		},
+		"visitor": { "auth": { "type": "none" } }
+	},
+	"vars": { "invoice.draft": "1", "invoice.missing": "999" },
+	"docs": ["README.md"]
+}

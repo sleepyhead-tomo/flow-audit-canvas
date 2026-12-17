@@ -1,0 +1,140 @@
+{
+	"meta": {
+		"title": "Invoicing in Tiny Invoices",
+		"lang": "en",
+		"viewport": { "width": 1440, "height": 900 },
+		"summary": "Example data for a fake app, kept in the skill's repository to show the format and to test the scripts.",
+		"sources": "Screens captured from the demo app on localhost as the owner test account and as a signed-out visitor. Nothing was saved, sent or deleted: requests that change data were blocked in the browser. The failed send is a simulated server error. Rules come from app/server.mjs. This is example data: the second review of the high-severity flaw was done by the fixture's author, not by a separate reviewer."
+	},
+	"actors": [
+		{ "id": "owner", "label": "Owner", "description": "The person who runs the business and signs in.", "color": "blue" },
+		{ "id": "client", "label": "Client", "description": "Receives the invoice. Has no account.", "color": "orange" },
+		{ "id": "system", "label": "System", "description": "What the app does by itself.", "color": "gray" }
+	],
+	"panels": [{ "title": "Invoice statuses", "states": ["Draft", "Sent", "Paid"], "text": "Sending sets the status to Sent whatever it was before." }],
+	"goals": [
+		{
+			"id": "sign-in",
+			"title": "Sign in",
+			"outcome": "The owner is inside the app and sees their invoices.",
+			"steps": [
+				{
+					"id": "login",
+					"actor": "owner",
+					"title": "Enter email and password",
+					"shot": "01-login",
+					"caption": "A single form. Every other page redirects here when signed out.",
+					"checks": { "empty": "na", "error": "found", "permission": "clear", "limit": "found", "stale": "na", "concurrent": "na" },
+					"notes": [
+						{ "type": "edge", "check": "error", "source": "seen", "text": "A wrong email or password shows one message that does not say which of the two is wrong.", "shot": "e-login-wrong" },
+						{ "type": "flaw", "severity": "medium", "check": "limit", "source": "code", "ref": "app/server.mjs:49", "text": "There is no limit on sign-in attempts, so a password can be guessed by trying again and again." }
+					]
+				}
+			]
+		},
+		{
+			"id": "get-paid",
+			"title": "Get an invoice to the client",
+			"outcome": "The client has the invoice and the owner can see it was sent.",
+			"bottleneck": "Sending only changes a status. The owner still has to deliver the invoice to the client outside the app.",
+			"steps": [
+				{
+					"id": "list",
+					"actor": "owner",
+					"title": "Open the invoice list",
+					"shot": "02-invoices",
+					"caption": "Number, client, amount and status of each invoice.",
+					"checks": { "empty": "found", "error": "untested", "permission": "clear", "limit": "untested", "stale": "untested", "concurrent": "na" },
+					"notes": [{ "type": "edge", "check": "empty", "source": "seen", "text": "With no invoices the list is replaced by a prompt to create the first one.", "shot": "e-invoices-empty" }]
+				},
+				{
+					"id": "new",
+					"actor": "owner",
+					"title": "Create a draft",
+					"shot": "03-new",
+					"caption": "Client and amount, then Save draft.",
+					"checks": { "empty": "found", "error": "untested", "permission": "clear", "limit": "na", "stale": "na", "concurrent": "found" },
+					"notes": [
+						{ "type": "flaw", "severity": "medium", "check": "empty", "source": "code", "ref": "app/server.mjs:70", "text": "An empty form is accepted: the draft is saved for a client called \"Unnamed\" with an amount of 0." },
+						{
+							"type": "flaw",
+							"severity": "high",
+							"check": "concurrent",
+							"source": "code",
+							"ref": ["app/server.mjs:70", "app/server.mjs:82"],
+							"text": "A new invoice takes the number \"count + 1\". After any invoice is deleted, the next one reuses a number that is still in use, and the newer invoice can no longer be opened.",
+							"verified": { "verdict": "confirmed", "by": "fixture author, second read of server.mjs:70 and :82" }
+						}
+					]
+				},
+				{
+					"id": "open",
+					"actor": "owner",
+					"title": "Open the invoice",
+					"shot": "04-invoice",
+					"caption": "Client, amount, status, and the two actions: Send to client and Delete.",
+					"checks": { "empty": "na", "error": "clear", "permission": "clear", "limit": "na", "stale": "untested", "concurrent": "untested" },
+					"notes": []
+				},
+				{
+					"id": "send",
+					"actor": "owner",
+					"title": "Click \"Send to client\"",
+					"shot": "04-invoice",
+					"caption": "One click, no confirmation. The status becomes Sent.",
+					"checks": { "empty": "na", "error": "found", "permission": "clear", "limit": "untested", "stale": "found", "concurrent": "untested" },
+					"notes": [
+						{ "type": "bottleneck", "source": "code", "ref": "app/server.mjs:76", "text": "Nothing is delivered. The app records the invoice as sent, and the owner has to email it by hand." },
+						{ "type": "edge", "check": "error", "source": "simulated", "text": "When the server fails, a red message says sending failed and the invoice stays a draft.", "shot": "e-send-fails", "shotCaption": "The server answer was faked as an error 500." },
+						{ "type": "flaw", "severity": "medium", "check": "stale", "source": "code", "ref": "app/server.mjs:76", "text": "The status is set to Sent without looking at the current one, so sending a Paid invoice again turns it back into Sent." }
+					]
+				},
+				{
+					"id": "client-reads",
+					"actor": "client",
+					"title": "Client receives the invoice",
+					"noShot": "no-screen",
+					"caption": "Happens by email, outside the app.",
+					"checks": { "empty": "na", "error": "na", "permission": "na", "limit": "na", "stale": "na", "concurrent": "na" },
+					"notes": []
+				}
+			],
+			"branches": [
+				{
+					"from": "list",
+					"label": "The invoice is gone",
+					"rejoin": "list",
+					"steps": [
+						{
+							"id": "missing",
+							"actor": "system",
+							"title": "Show \"Invoice not found\"",
+							"shot": "e-invoice-missing",
+							"caption": "A link to an invoice that was deleted leads here, with a button back to the list.",
+							"checks": { "empty": "na", "error": "clear", "permission": "na", "limit": "na", "stale": "clear", "concurrent": "na" },
+							"notes": []
+						}
+					]
+				},
+				{
+					"from": "open",
+					"label": "Delete instead",
+					"steps": [
+						{
+							"id": "delete",
+							"actor": "owner",
+							"title": "Confirm the deletion",
+							"shot": "e-delete-confirm",
+							"caption": "A dialog asks once. The confirm button was not pressed for this review.",
+							"checks": { "empty": "na", "error": "untested", "permission": "untested", "limit": "na", "stale": "na", "concurrent": "found" },
+							"notes": [
+								{ "type": "edge", "source": "seen", "text": "Deleting asks for confirmation and says it cannot be undone." },
+								{ "type": "flaw", "severity": "low", "check": "concurrent", "source": "untested", "text": "Two people deleting the same invoice was not tried. From the code the second request does nothing and still answers OK." }
+							]
+						}
+					]
+				}
+			]
+		}
+	]
+}

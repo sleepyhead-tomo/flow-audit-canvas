@@ -19,8 +19,20 @@ img{-webkit-user-drag:none;user-select:none}
   background:#fff;border:1px solid var(--line);border-radius:14px;padding:7px 10px;box-shadow:0 -2px 24px rgba(20,24,40,.12);
   max-width:calc(100vw - 24px);overflow-x:auto;white-space:nowrap}
 #bar b{font-size:14px;margin:0 8px 0 4px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
-#bar button,#bar select{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 10px;cursor:pointer;color:var(--ink)}
-#bar button:hover,#bar select:hover{background:#eef1fd;border-color:#b9c4f3}
+#bar button{font:inherit;font-size:13px;line-height:20px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 11px;cursor:pointer;color:var(--ink)}
+#bar button:hover{background:#eef1fd;border-color:#b9c4f3}
+#bar button.dd{display:inline-flex;align-items:center;gap:8px;padding:5px 9px 5px 11px}
+#bar button.dd svg{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}
+#bar button.dd[aria-expanded=true]{background:#eef1fd;border-color:#b9c4f3}
+#bar button.dd[aria-expanded=true] svg{transform:rotate(180deg)}
+#srcmenu{position:fixed;z-index:11;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 10px 32px rgba(20,24,40,.18)}
+#srcmenu[hidden]{display:none}
+#srcmenu button{display:flex;align-items:center;gap:10px;width:100%;font:inherit;font-size:13px;line-height:20px;text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px;cursor:pointer;color:var(--ink)}
+#srcmenu button:hover,#srcmenu button:focus-visible{background:#eef1fd;outline:none}
+#srcmenu button .ck2{flex:none;width:14px;color:var(--accent);font-weight:700}
+#srcmenu button .lb{flex:1}
+#srcmenu button .ct{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
+#srcmenu button[aria-selected=true]{font-weight:600}
 #bar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 #bar .sep{flex:none;width:1px;height:22px;background:var(--line);margin:0 4px}
 #zoom{font-size:13px;color:var(--muted);min-width:44px;text-align:center}
@@ -132,11 +144,12 @@ img{-webkit-user-drag:none;user-select:none}
   <span id="goalbtns"></span>
   <span class="sep"></span>
   <span id="filters"></span>
-  <select id="srcsel"></select>
+  <button id="srcbtn" class="dd" aria-haspopup="listbox" aria-expanded="false"><span id="srclabel"></span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg></button>
   <span class="sep"></span>
   <button id="zout">−</button><span id="zoom">100%</span><button id="zin">+</button>
   <button id="fitall"></button>
 </div>
+<div id="srcmenu" role="listbox" hidden></div>
 <div id="hint"></div>
 <div id="vp"><div id="world">
   <div class="intro" id="intro"></div>
@@ -300,8 +313,23 @@ function applyFilter(){
   document.querySelectorAll("#filters button").forEach(b=>b.classList.toggle("on",b.dataset.f===fType));
 }
 TYPES.forEach(([k,l,f])=>{const b=document.createElement("button");b.dataset.f=k;b.textContent=k==="all"?l:`${l} ${ALL.filter(a=>f(a.n)).length}`;b.onclick=()=>{fType=k;applyFilter()};$("filters").appendChild(b);$("filters").append(" ")});
-$("srcsel").innerHTML=`<option value="all">${L.srcAll}</option>`+SOURCES.map(s=>`<option value="${s}">${L.src[s]} (${ALL.filter(a=>a.n.source===s).length})</option>`).join("");
-$("srcsel").onchange=e=>{fSrc=e.target.value;applyFilter()};
+/* source filter: a small listbox that opens above the toolbar */
+const srcBtn=$("srcbtn"),srcMenu=$("srcmenu"),SRC_OPTS=[["all",L.srcAll,ALL.length],...SOURCES.map(v=>[v,L.src[v],ALL.filter(a=>a.n.source===v).length])];
+function drawSrc(){$("srclabel").textContent=SRC_OPTS.find(o=>o[0]===fSrc)[1];
+  srcMenu.innerHTML=SRC_OPTS.map(([v,l,n])=>`<button role="option" data-v="${v}" aria-selected="${v===fSrc}"><span class="ck2">${v===fSrc?"✓":""}</span><span class="lb">${esc(l)}</span><span class="ct">${n}</span></button>`).join("")}
+function openSrc(open){srcMenu.hidden=!open;srcBtn.setAttribute("aria-expanded",open);if(!open)return;
+  const r=srcBtn.getBoundingClientRect();srcMenu.style.left=Math.max(8,Math.min(r.left,innerWidth-srcMenu.offsetWidth-8))+"px";
+  if(r.top>innerHeight/2){srcMenu.style.top="auto";srcMenu.style.bottom=(innerHeight-r.top+8)+"px"}else{srcMenu.style.bottom="auto";srcMenu.style.top=(r.bottom+8)+"px"}
+  (srcMenu.querySelector("[aria-selected=true]")||srcMenu.firstChild).focus()}
+srcBtn.onclick=()=>openSrc(srcMenu.hidden);
+srcMenu.onclick=e=>{const b=e.target.closest("button");if(!b)return;fSrc=b.dataset.v;drawSrc();applyFilter();openSrc(false);srcBtn.focus()};
+srcMenu.onkeydown=e=>{const items=[...srcMenu.children],at=items.indexOf(document.activeElement);
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();items[(at+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus()}
+  else if(e.key==="Escape"||e.key==="Tab"){openSrc(false);srcBtn.focus()}
+  e.stopPropagation()};
+addEventListener("pointerdown",e=>{if(!srcMenu.hidden&&!srcMenu.contains(e.target)&&!srcBtn.contains(e.target))openSrc(false)},true);
+addEventListener("resize",()=>openSrc(false));$("bar").addEventListener("scroll",()=>openSrc(false));
+drawSrc();
 
 /* ---------- pan and zoom ---------- */
 const vp=$("vp"),world=$("world"),zl=$("zoom");
@@ -322,7 +350,7 @@ vp.addEventListener("dblclick",e=>{const t=document.elementFromPoint(e.clientX,e
 $("zin").onclick=()=>zoomAt(innerWidth/2,innerHeight/2,k*1.3);
 $("zout").onclick=()=>zoomAt(innerWidth/2,innerHeight/2,k/1.3);
 $("fitall").onclick=()=>fit(world,.98);
-addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;
+addEventListener("keydown",e=>{if(!srcMenu.hidden)return;
   if(e.key>="1"&&e.key<="9"){const l=$("lane"+e.key);if(l)fit(l)}else if(e.key==="0")fit(world,.98);
   else if(e.key==="+"||e.key==="=")zoomAt(innerWidth/2,innerHeight/2,k*1.3);else if(e.key==="-")zoomAt(innerWidth/2,innerHeight/2,k/1.3)});
 const hint=$("hint");["wheel","pointerdown","keydown"].forEach(ev=>addEventListener(ev,()=>{hint.style.opacity=0;setTimeout(()=>hint.remove(),400)},{once:true,passive:true}));

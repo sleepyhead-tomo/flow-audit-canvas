@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow audit canvas</title>
+<style>
+:root{--ink:#16181d;--muted:#5d6470;--line:#d9dde4;--hi:#b42318;--accent:#2f4fd8}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:var(--ink);background:#eceef2}
+#vp{position:fixed;inset:0;cursor:grab;touch-action:none;background-color:#eceef2;
+  background-image:radial-gradient(#c9cdd6 1.2px,transparent 1.2px);background-size:28px 28px}
+#vp.drag{cursor:grabbing}
+#world{user-select:none;-webkit-user-select:none;position:absolute;left:0;top:0;transform-origin:0 0;width:max-content;padding:120px}
+img{-webkit-user-drag:none;user-select:none}
+
+#bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);will-change:transform;contain:layout paint;z-index:10;display:flex;align-items:center;gap:6px;
+  background:#fff;border:1px solid var(--line);border-radius:14px;padding:7px 10px;box-shadow:0 -2px 24px rgba(20,24,40,.12);
+  max-width:calc(100vw - 24px);overflow-x:auto;white-space:nowrap}
+#bar b{font-size:14px;margin:0 8px 0 4px;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+#bar button,#bar select{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+#bar button:hover,#bar select:hover{background:#eef1fd;border-color:#b9c4f3}
+#bar button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+#bar .sep{flex:none;width:1px;height:22px;background:var(--line);margin:0 4px}
+#zoom{font-size:13px;color:var(--muted);min-width:44px;text-align:center}
+#hint{transition:opacity .35s;pointer-events:none;position:fixed;top:14px;will-change:opacity;left:50%;transform:translateX(-50%);z-index:10;
+  background:rgba(22,24,29,.86);color:#fff;font-size:13px;padding:7px 14px;border-radius:999px;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+
+.intro{display:flex;gap:60px;align-items:flex-start;margin-bottom:200px}
+.title{flex:none;width:1100px}
+.title h1{font-size:92px;line-height:1.05;margin:0 0 28px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.title p{font-size:34px;line-height:1.4;color:var(--muted);margin:0}
+.panel{flex:none;background:#fff;border:1px solid var(--line);border-radius:28px;padding:40px 44px;width:1000px}
+.panel.wide{width:1250px}
+.panel h2{font-size:38px;margin:0 0 22px}
+.panel h3{font-size:22px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:30px 0 14px}
+.panel .row{display:flex;gap:18px;align-items:flex-start;font-size:25px;margin-bottom:16px;color:var(--muted)}
+.panel .row b{color:var(--ink)}
+.panel .row .chip{flex:none;min-width:150px;text-align:center}
+.panel small{display:block;font-size:22px;color:var(--muted);margin-top:18px;line-height:1.45}
+.panel p{font-size:25px;line-height:1.45;color:#3b414c;margin:0 0 14px}
+.sw{flex:none;width:46px;height:46px;border-radius:9px}
+.life{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:25px}
+.life .st{border:2px solid var(--line);border-radius:14px;padding:10px 18px;font-weight:600;background:#fff}
+.life i{color:var(--muted);font-style:normal}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.stat{border:2px solid var(--line);border-radius:18px;padding:16px 18px}
+.stat b{display:block;font-size:52px;line-height:1.1}
+.stat span{font-size:20px;color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:10px}
+.barrow{display:flex;align-items:center;gap:14px;font-size:22px;color:var(--muted)}
+.barrow .lab{flex:none;width:250px}
+.barrow .trk{flex:1;height:22px;border-radius:999px;background:#eef0f4;overflow:hidden}
+.barrow .trk i{display:block;height:100%;background:var(--ink);border-radius:999px}
+.barrow .num{flex:none;width:50px;text-align:right;color:var(--ink);font-weight:700}
+.find{display:flex;gap:16px;align-items:flex-start;padding:16px 18px;border-radius:18px;background:#ffd9d4;margin-bottom:12px;font-size:23px;line-height:1.4;cursor:pointer}
+.find:hover{outline:3px solid var(--hi)}
+.find .where{flex:none;font-size:17px;font-weight:700;background:#fff;border-radius:999px;padding:3px 12px;color:var(--hi);margin-top:3px;white-space:nowrap}
+.bmap{display:flex;align-items:center;gap:16px;margin-bottom:14px;font-size:23px;cursor:pointer;border-radius:14px;padding:6px 8px}
+.bmap:hover{background:#f1f3f7}
+.bmap .gn{flex:none;width:44px;height:44px;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center}
+.bmap .gt{flex:none;width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bmap .dots{display:flex;gap:8px;flex-wrap:wrap}
+.dot{width:26px;height:26px;border-radius:50%;border:3px solid #c5cad4;background:#fff}
+.dot.b{background:var(--hi);border-color:var(--hi)}
+.dot.br{border-style:dashed}
+
+.lane{display:flex;gap:70px;align-items:flex-start;margin-bottom:220px;padding:70px;border-radius:44px;background:rgba(255,255,255,.55);border:2px dashed #cfd4dd}
+.goal{flex:none;width:620px}
+.goal .n{width:120px;height:120px;border-radius:30px;background:var(--accent);color:#fff;font-size:68px;font-weight:700;display:grid;place-items:center;margin-bottom:26px}
+.goal h2{font-size:68px;line-height:1.08;margin:0 0 20px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.goal p{font-size:28px;color:var(--muted);margin:0 0 26px;line-height:1.4}
+.bnbox{background:#fde8e6;border:2px solid #efb4ad;border-left:12px solid var(--hi);border-radius:20px;padding:24px 26px;font-size:24px;line-height:1.45}
+.bnbox b{display:block;color:var(--hi);font-size:20px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+.flow{position:relative;flex:none}
+.steps{display:flex;gap:0;align-items:flex-start}
+.branch{margin-top:90px}
+.branchlabel{display:inline-block;font-size:20px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+  background:#fff;border:2px dashed #b9bfca;border-radius:999px;padding:6px 18px;margin:0 0 16px}
+.arrow{flex:none;width:110px;height:560px;display:grid;place-items:center;color:#8c94a3;font-size:64px}
+.rejoin{flex:none;align-self:flex-start;margin:230px 0 0 30px;font-size:22px;font-weight:700;color:var(--muted);background:#fff;border:2px dashed #b9bfca;border-radius:999px;padding:10px 22px;white-space:nowrap}
+.wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.wires line{stroke:#8c94a3;stroke-width:5;stroke-dasharray:14 10;stroke-linecap:round}
+.wires circle{fill:#8c94a3}
+.wires polygon{fill:#8c94a3}
+
+.col{flex:none;width:800px;transition:opacity .2s}
+.col.ns{width:520px}
+.card{background:#fff;border:2px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 10px 30px rgba(20,24,40,.08)}
+.card.bn{border:4px solid var(--hi)}
+.col.ns .card{border-style:dashed;background:#fafbfc;box-shadow:none}
+.head{display:flex;gap:16px;align-items:flex-start;padding:22px 24px 18px}
+.idx{flex:none;min-width:50px;height:50px;padding:0 10px;border-radius:25px;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:24px;color:var(--muted)}
+.card.bn .idx{background:var(--hi);border-color:var(--hi);color:#fff}
+.head h3{margin:8px 0 0;font-size:30px;line-height:1.22;overflow-wrap:anywhere}
+.chip{display:inline-block;font-size:19px;font-weight:700;border-radius:999px;padding:4px 14px;white-space:nowrap}
+.bntag{display:inline-block;margin-left:8px;background:var(--hi);color:#fff;font-size:16px;font-weight:700;letter-spacing:.08em;border-radius:999px;padding:4px 12px;vertical-align:middle;text-transform:uppercase}
+.shot{display:block;width:100%;border-top:2px solid var(--line);border-bottom:2px solid var(--line);background:#f2f4f7;object-fit:cover;object-position:top left}
+.nsbody{margin:0 24px;border:2px dashed var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--muted);font-size:21px}
+.nsbody.fail{border-color:#efb4ad;color:var(--hi);background:#fff6f5}
+.cap{padding:18px 24px 14px;font-size:22px;line-height:1.45;color:#3b414c;overflow-wrap:anywhere}
+.checks{display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 22px}
+.ck{font-size:15px;font-weight:700;border-radius:999px;padding:3px 11px;border:2px solid transparent;white-space:nowrap}
+.ck.found{background:#fff4b8;color:#7a5a00}
+.ck.clear{background:#dff5e4;color:#17663a}
+.ck.na{background:#eef0f4;color:#7b8290}
+.ck.untested{background:#fff;color:#7b8290;border-color:#c5cad4;border-style:dashed}
+.notes{display:flex;flex-direction:column;gap:14px;margin-top:22px}
+.note{border-radius:6px 18px 18px 18px;padding:18px 20px;font-size:21px;line-height:1.42;box-shadow:0 6px 14px rgba(20,24,40,.10);overflow-wrap:anywhere;transition:opacity .2s}
+.note .nh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:7px}
+.note .nh b{font-size:15px;letter-spacing:.09em;text-transform:uppercase}
+.note.edge{background:#fff4b8}.note.edge .nh b{color:#7a5a00}
+.note.flaw{background:#ffd9d4}.note.flaw .nh b{color:#9c1d12}
+.note.bottleneck{background:var(--hi);color:#fff}.note.bottleneck .nh b{color:#ffd2cc}
+.tag{display:inline-block;font-size:14px;font-weight:700;border-radius:999px;padding:1px 9px;background:#fff;letter-spacing:.03em;color:#565d69;white-space:nowrap}
+.tag.high{color:#b42318}.tag.medium{color:#9a6200}.tag.low{color:#565d69}
+.tag.src{background:rgba(255,255,255,.55);border:1.5px solid rgba(0,0,0,.18)}
+.note.bottleneck .tag.src{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5);color:#fff}
+.tag.src.simulated,.tag.src.untested{border-style:dashed}
+.tag.ok{background:#17663a;color:#fff}
+.nimg{display:block;width:100%;margin-top:14px;border-radius:10px;border:2px solid rgba(0,0,0,.14);background:#fff}
+.ncap{display:block;margin-top:8px;font-size:17px;opacity:.8}
+.nref{display:block;margin-top:10px;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.75;overflow-wrap:anywhere}
+.foot{font-size:24px;color:var(--muted);max-width:2200px;line-height:1.5}
+.dim{opacity:.12}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b id="bartitle"></b>
+  <span id="goalbtns"></span>
+  <span class="sep"></span>
+  <span id="filters"></span>
+  <select id="srcsel"></select>
+  <span class="sep"></span>
+  <button id="zout">−</button><span id="zoom">100%</span><button id="zin">+</button>
+  <button id="fitall"></button>
+</div>
+<div id="hint"></div>
+<div id="vp"><div id="world">
+  <div class="intro" id="intro"></div>
+  <div id="lanes"></div>
+  <div class="foot" id="foot"></div>
+</div></div>
+
+<script>
+const FLOW=/*__FLOW__*/null;
+const IMG=/*__IMG__*/{};
+</script>
+<script>
+"use strict";
+const STR={
+en:{all:"All",flawHigh:"High flaws",flaws:"Flaws",bottlenecks:"Bottlenecks",edges:"Edge cases",srcAll:"All sources",fitAll:"Fit all",
+  hint:"Pan: two-finger scroll or drag · Zoom: pinch or ⌘/Ctrl + scroll · Double-click a card or note to focus · 1–9 jump to a goal · 0 fit all",
+  type:{edge:"Edge case",flaw:"Potential flaw",bottleneck:"Bottleneck"},sev:{high:"High",medium:"Medium",low:"Low"},
+  src:{seen:"Seen on screen",code:"Read from code",doc:"Read from docs",simulated:"Simulated",untested:"Not tried"},
+  check:{empty:"Empty",error:"Error",permission:"Access",limit:"Limits",stale:"Stale data",concurrent:"Two at once"},
+  state:{found:"finding below",clear:"checked, handled",na:"does not apply",untested:"not checked"},
+  noShot:{"no-screen":"No screen in the app for this step","capture-failed":"Screenshot could not be captured","third-party":"Needs a real third party, not captured","would-change-data":"Not captured: reaching this screen would change data"},
+  subtitle:"One row per goal, read left to right. Sticky notes under each screen record the edge cases, potential flaws and bottlenecks at that step.",
+  summary:"Summary",goals:"goals",steps:"steps",shots:"screenshots",notes:"notes",bySource:"Where the notes come from",checks:"Checklist coverage",
+  top:"Biggest findings",topNone:"No high-severity flaw was confirmed.",bmap:"Bottleneck map",bmapNote:"One dot per step. Red marks a bottleneck, a dashed dot is a branch step.",
+  mainBn:"Main bottleneck",who:"Who does the work",how:"How to read this",
+  lEdge:"A special case or rule that applies at the step.",lFlaw:"A weakness, rated High, Medium or Low. High ones were re-checked by a second reviewer.",
+  lBn:"Where work stalls. The card also gets a red frame.",lDash:"A step with no screen in the app, or one that could not be captured.",
+  lSrc:"Each note says where it comes from: seen on screen, read from code or docs, simulated in the browser, or not tried.",
+  lChk:"The pills on each card show the six checks every step gets, and what each one found.",
+  goal:"Goal",step:"step",branchFrom:"Branch from step",rejoin:"Continues at step",verified:"Re-checked",bn:"Bottleneck",sources:"Sources and limits."},
+id:{all:"Semua",flawHigh:"Flaw tinggi",flaws:"Flaw",bottlenecks:"Bottleneck",edges:"Edge case",srcAll:"Semua sumber",fitAll:"Lihat semua",
+  hint:"Geser: scroll dua jari atau drag · Zoom: pinch atau ⌘/Ctrl + scroll · Klik dua kali kartu atau catatan untuk fokus · 1–9 lompat ke goal · 0 lihat semua",
+  type:{edge:"Edge case",flaw:"Potensi flaw",bottleneck:"Bottleneck"},sev:{high:"Tinggi",medium:"Sedang",low:"Rendah"},
+  src:{seen:"Dilihat di layar",code:"Dibaca dari kode",doc:"Dibaca dari dokumen",simulated:"Simulasi",untested:"Belum dicoba"},
+  check:{empty:"Kosong",error:"Error",permission:"Hak akses",limit:"Limit",stale:"Data basi",concurrent:"Dua orang sekaligus"},
+  state:{found:"ada temuan di bawah",clear:"dicek, sudah ditangani",na:"tidak berlaku",untested:"belum dicek"},
+  noShot:{"no-screen":"Tidak ada layar di aplikasi untuk langkah ini","capture-failed":"Screenshot tidak berhasil diambil","third-party":"Butuh pihak ketiga sungguhan, tidak difoto","would-change-data":"Tidak difoto: untuk sampai ke layar ini data harus diubah"},
+  subtitle:"Satu baris untuk satu goal, dibaca dari kiri ke kanan. Catatan tempel di bawah tiap layar menjelaskan edge case, potensi flaw, dan bottleneck di langkah itu.",
+  summary:"Ringkasan",goals:"goal",steps:"langkah",shots:"screenshot",notes:"catatan",bySource:"Asal catatan",checks:"Cakupan checklist",
+  top:"Temuan terbesar",topNone:"Tidak ada flaw tingkat Tinggi yang terkonfirmasi.",bmap:"Peta bottleneck",bmapNote:"Satu titik untuk satu langkah. Merah berarti bottleneck, titik putus-putus adalah langkah cabang.",
+  mainBn:"Bottleneck utama",who:"Siapa yang mengerjakan",how:"Cara membaca",
+  lEdge:"Kasus khusus atau aturan yang berlaku di langkah itu.",lFlaw:"Kelemahan, dengan tingkat Tinggi, Sedang, atau Rendah. Yang Tinggi sudah dicek ulang oleh reviewer kedua.",
+  lBn:"Tempat pekerjaan tersendat. Kartunya juga berbingkai merah.",lDash:"Langkah yang tidak punya layar di aplikasi, atau yang tidak berhasil difoto.",
+  lSrc:"Tiap catatan menyebut asalnya: dilihat di layar, dibaca dari kode atau dokumen, disimulasikan di browser, atau belum dicoba.",
+  lChk:"Pil di tiap kartu menunjukkan enam pemeriksaan wajib per langkah dan hasil masing-masing.",
+  goal:"Goal",step:"langkah",branchFrom:"Cabang dari langkah",rejoin:"Lanjut ke langkah",verified:"Dicek ulang",bn:"Bottleneck",sources:"Sumber dan batasan."}
+};
+const PALETTE={blue:["#2f4fd8","#e3e9fd"],purple:["#7a3fd1","#eee3fc"],teal:["#0c7f73","#d9f2ee"],orange:["#b8570a","#fde9d2"],
+  gray:["#4d5460","#e6e9ed"],slate:["#1d2330","#dfe3ea"],pink:["#b0246e","#fbe0ee"],green:["#2b7a1f","#e0f3dc"]};
+const CHECKS=["empty","error","permission","limit","stale","concurrent"];
+const SOURCES=["seen","code","doc","simulated","untested"];
+const M=FLOW.meta||{},L=STR[M.lang]||STR.en;
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const $=id=>document.getElementById(id);
+const vw=(M.viewport&&M.viewport.width)||1440,vh=(M.viewport&&M.viewport.height)||900;
+const actors={};(FLOW.actors||[]).forEach(a=>actors[a.id]=a);
+const chip=id=>{const a=actors[id]||{label:id,color:"gray"},c=PALETTE[a.color]||PALETTE.gray;return `<span class="chip" style="color:${c[0]};background:${c[1]}">${esc(a.label)}</span>`};
+const refs=r=>r==null?[]:Array.isArray(r)?r:[r];
+const isBn=s=>(s.notes||[]).some(n=>n.type==="bottleneck");
+
+document.documentElement.lang=M.lang||"en";
+document.title=M.title||"Flow audit canvas";
+$("bartitle").textContent=M.title||"";$("fitall").textContent=L.fitAll;$("hint").textContent=L.hint;
+
+/* ---------- lanes ---------- */
+const ALL=[];   // every note, with where it lives
+const STEPNO={}; // step id -> label shown in its circle
+function noteHtml(n,id){
+  const tags=(n.type==="flaw"&&n.severity?`<span class="tag ${n.severity}">${L.sev[n.severity]}</span>`:"")+
+    `<span class="tag src ${n.source}">${esc(L.src[n.source]||n.source)}</span>`+
+    (n.verified&&n.verified.verdict==="confirmed"?`<span class="tag ok" title="${esc(n.verified.by||"")}">✓ ${L.verified}</span>`:"");
+  const im=n.shot?`<img class="nimg" data-shot="${esc(n.shot)}" src="${esc(IMG[n.shot]||"")}" alt="" decoding="sync" draggable="false">${n.shotCaption?`<span class="ncap">${esc(n.shotCaption)}</span>`:""}`:"";
+  const rf=refs(n.ref).map(r=>`<span class="nref">${esc(r)}</span>`).join("");
+  return `<div class="note ${n.type}" id="${id}" data-type="${n.type}" data-sev="${n.severity||""}" data-src="${n.source}"><div class="nh"><b>${L.type[n.type]}</b>${tags}</div>${esc(n.text)}${im}${rf}</div>`;
+}
+function stepHtml(s,label,gi){
+  const bn=isBn(s);
+  const body=s.shot?`<img class="shot" data-shot="${esc(s.shot)}" style="aspect-ratio:${vw}/${vh}" src="${esc(IMG[s.shot]||"")}" alt="${esc(s.title)}" decoding="sync" draggable="false">`
+    :`<div class="nsbody ${s.noShot==="capture-failed"?"fail":""}">${esc(L.noShot[s.noShot]||L.noShot["no-screen"])}${s.noShotDetail?`<br>${esc(s.noShotDetail)}`:""}</div>`;
+  const ck=s.checks?`<div class="checks">${CHECKS.map(c=>{const v=s.checks[c]||"untested";return `<span class="ck ${v}" title="${esc(L.check[c]+": "+L.state[v])}">${v==="found"?"! ":v==="clear"?"✓ ":v==="na"?"– ":"? "}${L.check[c]}</span>`}).join("")}</div>`:"";
+  const notes=(s.notes||[]).map((n,ni)=>{const id=`n-${s.id}-${ni}`;ALL.push({n,id,gi,step:s,label});return noteHtml(n,id)}).join("");
+  return `<div class="col ${s.shot?"":"ns"}" id="s-${esc(s.id)}" data-bn="${bn?1:""}"><div class="card ${bn?"bn":""}"><div class="head"><div class="idx">${esc(label)}</div><div>${chip(s.actor)}${bn?`<span class="bntag">${L.bn}</span>`:""}<h3>${esc(s.title)}</h3></div></div>${body}<div class="cap">${esc(s.caption||"")}</div>${ck}</div><div class="notes">${notes}</div></div>`;
+}
+const lanes=$("lanes"),gb=$("goalbtns"),WIRES=[];
+(FLOW.goals||[]).forEach((g,i)=>{
+  const steps=g.steps||[];
+  steps.forEach((s,j)=>STEPNO[s.id]=String(j+1));
+  let h=`<div class="goal"><div class="n">${i+1}</div><h2>${esc(g.title)}</h2><p>${esc(g.outcome||"")}</p>${g.bottleneck?`<div class="bnbox"><b>${L.mainBn}</b>${esc(g.bottleneck)}</div>`:""}</div><div class="flow"><div class="steps">`;
+  steps.forEach((s,j)=>{if(j)h+=`<div class="arrow">→</div>`;h+=stepHtml(s,String(j+1),i)});
+  h+=`</div>`;
+  /* Branches from later steps come first, so a wire never runs through an earlier branch row. */
+  const letters={};
+  const brs=(g.branches||[]).map((b,bi)=>({b,bi,at:steps.findIndex(s=>s.id===b.from)})).sort((p,q)=>q.at-p.at||p.bi-q.bi);
+  brs.slice().sort((p,q)=>p.at-q.at||p.bi-q.bi).forEach(({b,at})=>{(b.steps||[]).forEach(s=>{const k=letters[at]=(letters[at]||0)+1;STEPNO[s.id]=(at+1)+String.fromCharCode(96+Math.min(k,26))})});
+  brs.forEach(({b,bi,at})=>{
+    h+=`<div class="branch" data-from="${esc(b.from)}" id="b-${i}-${bi}"><div class="branchlabel">↳ ${L.branchFrom} ${at+1}${b.label?" · "+esc(b.label):""}</div><div class="steps">`;
+    (b.steps||[]).forEach((s,j)=>{if(j)h+=`<div class="arrow">→</div>`;h+=stepHtml(s,STEPNO[s.id],i)});
+    if(b.rejoin&&STEPNO[b.rejoin])h+=`<div class="rejoin">↩ ${L.rejoin} ${STEPNO[b.rejoin]}</div>`;
+    h+=`</div></div>`;
+  });
+  h+=`<svg class="wires"></svg></div>`;
+  const el=document.createElement("div");el.className="lane";el.id="lane"+(i+1);el.innerHTML=h;lanes.appendChild(el);WIRES.push(el.querySelector(".flow"));
+  const b=document.createElement("button");b.textContent=i+1;b.title=g.title;b.onclick=()=>fit(el);gb.appendChild(b);gb.append(" ");
+});
+
+/* Branch rows start under the column after the step they leave; a dashed wire runs down the gutter to them. */
+function off(el,root){let l=0,t=0,e=el;while(e&&e!==root){l+=e.offsetLeft;t+=e.offsetTop;e=e.offsetParent}return{l,t,w:el.offsetWidth,h:el.offsetHeight}}
+function drawWires(){
+  WIRES.forEach(flow=>{
+    const svg=flow.querySelector(".wires");let out="";
+    flow.querySelectorAll(":scope > .branch").forEach(br=>{
+      const from=flow.querySelector(`:scope > .steps > #${CSS.escape("s-"+br.dataset.from)}`);if(!from)return;
+      const f=off(from,flow),left=f.l+f.w+110;br.style.marginLeft=left+"px";
+      const card=br.querySelector(".card");if(!card)return;const c=off(card,flow);
+      const x=f.l+f.w+55,y0=f.t+340,y1=c.t+48;
+      out+=`<circle cx="${x}" cy="${y0}" r="9"/><line class="wv" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/><line class="wh" x1="${x}" y1="${y1}" x2="${c.l-22}" y2="${y1}"/><polygon points="${c.l-4},${y1} ${c.l-26},${y1-13} ${c.l-26},${y1+13}"/>`;
+    });
+    svg.setAttribute("width",flow.offsetWidth);svg.setAttribute("height",flow.offsetHeight);svg.innerHTML=out;
+  });
+}
+
+/* ---------- intro: title, summary, bottleneck map, legends, custom panels ---------- */
+(function(){
+  const count=f=>ALL.filter(f).length;
+  const nSteps=(FLOW.goals||[]).reduce((a,g)=>a+(g.steps||[]).length+(g.branches||[]).reduce((x,b)=>x+(b.steps||[]).length,0),0);
+  const shots=new Set();(FLOW.goals||[]).forEach(g=>[...(g.steps||[]),...(g.branches||[]).flatMap(b=>b.steps||[])].forEach(s=>{if(s.shot)shots.add(s.shot);(s.notes||[]).forEach(n=>n.shot&&shots.add(n.shot))}));
+  let h=`<div class="title"><h1>${esc(M.title||"")}</h1><p>${esc(M.subtitle||L.subtitle)}</p></div>`;
+  const stat=(n,l)=>`<div class="stat"><b>${n}</b><span>${esc(l)}</span></div>`;
+  const bar=(l,n,tot)=>`<div class="barrow"><span class="lab">${esc(l)}</span><span class="trk"><i style="width:${tot?Math.round(n/tot*100):0}%"></i></span><span class="num">${n}</span></div>`;
+  const cks={found:0,clear:0,na:0,untested:0};
+  (FLOW.goals||[]).forEach(g=>[...(g.steps||[]),...(g.branches||[]).flatMap(b=>b.steps||[])].forEach(s=>CHECKS.forEach(c=>{const v=(s.checks||{})[c]||"untested";cks[v]=(cks[v]||0)+1})));
+  const ckTot=cks.found+cks.clear+cks.na+cks.untested;
+  h+=`<div class="panel"><h2>${L.summary}</h2>${M.summary?`<p>${esc(M.summary)}</p>`:""}<div class="stats">${stat((FLOW.goals||[]).length,L.goals)}${stat(nSteps,L.steps)}${stat(shots.size,L.shots)}${stat(ALL.length,L.notes)}</div>`+
+    `<h3>${L.notes}</h3><div class="bars">${bar(L.type.flaw+" · "+L.sev.high,count(a=>a.n.type==="flaw"&&a.n.severity==="high"),ALL.length)}${bar(L.type.flaw+" · "+L.sev.medium,count(a=>a.n.type==="flaw"&&a.n.severity==="medium"),ALL.length)}${bar(L.type.flaw+" · "+L.sev.low,count(a=>a.n.type==="flaw"&&a.n.severity==="low"),ALL.length)}${bar(L.type.bottleneck,count(a=>a.n.type==="bottleneck"),ALL.length)}${bar(L.type.edge,count(a=>a.n.type==="edge"),ALL.length)}</div>`+
+    `<h3>${L.bySource}</h3><div class="bars">${SOURCES.map(s=>bar(L.src[s],count(a=>a.n.source===s),ALL.length)).join("")}</div>`+
+    `<h3>${L.checks}</h3><div class="bars">${["found","clear","na","untested"].map(s=>bar(L.state[s],cks[s],ckTot)).join("")}</div></div>`;
+  const top=ALL.filter(a=>a.n.highlight||(a.n.type==="flaw"&&a.n.severity==="high"));
+  h+=`<div class="panel wide"><h2>${L.top}</h2>${top.length?top.map(a=>`<div class="find" data-jump="${a.id}"><span class="where">${L.goal} ${a.gi+1} · ${L.step} ${esc(a.label)} · ${a.n.type==="flaw"?L.sev[a.n.severity]:L.type[a.n.type]}</span><span>${esc(a.n.text)}</span></div>`).join(""):`<p>${L.topNone}</p>`}</div>`;
+  h+=`<div class="panel wide"><h2>${L.bmap}</h2>${(FLOW.goals||[]).map((g,i)=>`<div class="bmap" data-jump="lane${i+1}"><span class="gn">${i+1}</span><span class="gt">${esc(g.title)}</span><span class="dots">${(g.steps||[]).map(s=>`<span class="dot ${isBn(s)?"b":""}" title="${esc(s.title)}"></span>`).join("")}${(g.branches||[]).flatMap(b=>b.steps||[]).map(s=>`<span class="dot br ${isBn(s)?"b":""}" title="${esc(s.title)}"></span>`).join("")}</span></div>`).join("")}<small>${L.bmapNote}</small></div>`;
+  if((FLOW.actors||[]).length)h+=`<div class="panel"><h2>${L.who}</h2>${FLOW.actors.map(a=>`<div class="row">${chip(a.id)}<span>${esc(a.description||"")}</span></div>`).join("")}</div>`;
+  h+=`<div class="panel"><h2>${L.how}</h2>
+    <div class="row"><span class="sw" style="background:#fff4b8"></span><span><b>${L.type.edge}.</b> ${L.lEdge}</span></div>
+    <div class="row"><span class="sw" style="background:#ffd9d4"></span><span><b>${L.type.flaw}.</b> ${L.lFlaw}</span></div>
+    <div class="row"><span class="sw" style="background:#b42318"></span><span><b>${L.type.bottleneck}.</b> ${L.lBn}</span></div>
+    <div class="row"><span class="sw" style="border:2px dashed #b9bfca;background:#fafbfc"></span><span>${L.lDash}</span></div>
+    <small>${L.lSrc} ${L.lChk}</small></div>`;
+  (FLOW.panels||[]).forEach(p=>{h+=`<div class="panel wide"><h2>${esc(p.title||"")}</h2>${p.states?`<div class="life">${p.states.map((s,i)=>(i?"<i>→</i>":"")+`<span class="st">${esc(s)}</span>`).join("")}</div>`:""}${p.text?`<small>${esc(p.text)}</small>`:""}</div>`});
+  $("intro").innerHTML=h;
+  $("foot").innerHTML=M.sources?`<b>${L.sources}</b> ${esc(M.sources)}`:"";
+})();
+
+/* ---------- filters ---------- */
+let fType="all",fSrc="all";
+const TYPES=[["all",L.all,()=>true],["flawHigh",L.flawHigh,n=>n.type==="flaw"&&n.severity==="high"],["flaw",L.flaws,n=>n.type==="flaw"],["bottleneck",L.bottlenecks,n=>n.type==="bottleneck"],["edge",L.edges,n=>n.type==="edge"]];
+function applyFilter(){
+  const tf=TYPES.find(t=>t[0]===fType)[2];
+  const on=new Set();
+  ALL.forEach(a=>{const ok=tf(a.n)&&(fSrc==="all"||a.n.source===fSrc);$(a.id).classList.toggle("dim",!ok);if(ok)on.add(a.step.id)});
+  const none=fType==="all"&&fSrc==="all";
+  document.querySelectorAll(".col").forEach(c=>c.querySelector(".card").classList.toggle("dim",!none&&!on.has(c.id.slice(2))));
+  document.querySelectorAll("#filters button").forEach(b=>b.classList.toggle("on",b.dataset.f===fType));
+}
+TYPES.forEach(([k,l,f])=>{const b=document.createElement("button");b.dataset.f=k;b.textContent=k==="all"?l:`${l} ${ALL.filter(a=>f(a.n)).length}`;b.onclick=()=>{fType=k;applyFilter()};$("filters").appendChild(b);$("filters").append(" ")});
+$("srcsel").innerHTML=`<option value="all">${L.srcAll}</option>`+SOURCES.map(s=>`<option value="${s}">${L.src[s]} (${ALL.filter(a=>a.n.source===s).length})</option>`).join("");
+$("srcsel").onchange=e=>{fSrc=e.target.value;applyFilter()};
+
+/* ---------- pan and zoom ---------- */
+const vp=$("vp"),world=$("world"),zl=$("zoom");
+let x=0,y=0,k=1;const MIN=.02,MAX=3;
+const apply=()=>{world.style.transform=`translate(${x}px,${y}px) scale(${k})`;zl.textContent=Math.round(k*100)+"%";const g=28*Math.max(k,.35);vp.style.backgroundSize=`${g}px ${g}px`;vp.style.backgroundPosition=`${x}px ${y}px`};
+function zoomAt(cx,cy,nk){nk=Math.min(MAX,Math.max(MIN,nk));x=cx-(cx-x)*nk/k;y=cy-(cy-y)*nk/k;k=nk;apply()}
+function fit(el,pad=.94,top=false){const r=el===world?{l:0,t:0,w:world.offsetWidth,h:world.offsetHeight}:off(el,world);
+  k=Math.min(MAX,Math.max(MIN,Math.min(innerWidth*pad/r.w,(innerHeight-90)*pad/r.h)));
+  x=(innerWidth-r.w*k)/2-r.l*k;y=top?40-r.t*k:(innerHeight-70-r.h*k)/2-r.t*k;apply()}
+vp.addEventListener("wheel",e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoomAt(e.clientX,e.clientY,k*Math.exp(-e.deltaY*.01));else{x-=e.deltaX;y-=e.deltaY;apply()}},{passive:false});
+let d=null;
+vp.addEventListener("pointerdown",e=>{if(e.button>1)return;d={px:e.clientX,py:e.clientY,x,y,moved:false};vp.setPointerCapture(e.pointerId);vp.classList.add("drag")});
+vp.addEventListener("pointermove",e=>{if(!d)return;if(Math.abs(e.clientX-d.px)+Math.abs(e.clientY-d.py)>5)d.moved=true;x=d.x+e.clientX-d.px;y=d.y+e.clientY-d.py;apply()});
+vp.addEventListener("pointerup",e=>{const was=d;d=null;vp.classList.remove("drag");if(!was||was.moved)return;
+  const t=document.elementFromPoint(e.clientX,e.clientY),j=t&&t.closest("[data-jump]");if(j){const to=$(j.dataset.jump);if(to)fit(to,.8)}});
+vp.addEventListener("pointercancel",()=>{d=null;vp.classList.remove("drag")});
+vp.addEventListener("dblclick",e=>{const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest(".note,.card,.goal,.panel");if(c)fit(c,.9)});
+$("zin").onclick=()=>zoomAt(innerWidth/2,innerHeight/2,k*1.3);
+$("zout").onclick=()=>zoomAt(innerWidth/2,innerHeight/2,k/1.3);
+$("fitall").onclick=()=>fit(world,.98);
+addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;
+  if(e.key>="1"&&e.key<="9"){const l=$("lane"+e.key);if(l)fit(l)}else if(e.key==="0")fit(world,.98);
+  else if(e.key==="+"||e.key==="=")zoomAt(innerWidth/2,innerHeight/2,k*1.3);else if(e.key==="-")zoomAt(innerWidth/2,innerHeight/2,k/1.3)});
+const hint=$("hint");["wheel","pointerdown","keydown"].forEach(ev=>addEventListener(ev,()=>{hint.style.opacity=0;setTimeout(()=>hint.remove(),400)},{once:true,passive:true}));
+
+applyFilter();drawWires();
+document.querySelectorAll("img").forEach(i=>{if(!i.complete)i.addEventListener("load",drawWires,{once:true})});
+addEventListener("load",()=>{drawWires();apply();fit($("intro"),.92,true);window.__flowReady=true});
+</script>
+</body>
+</html>

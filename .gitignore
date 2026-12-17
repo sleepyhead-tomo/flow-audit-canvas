@@ -2,5 +2,6 @@ node_modules/
 .DS_Store
 .env.local
 sessions/
-canvas.html
+# built canvases, never the template in assets/
+**/reviews/**/canvas.html
 *-flow-canvas.html
